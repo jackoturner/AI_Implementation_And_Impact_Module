@@ -2,8 +2,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import joblib
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +14,32 @@ MODEL_PATH = PROJECT_ROOT / "models" / (
 
 model = None
 model_load_error = None
+
+
+class PredictionRequest(BaseModel):
+    review_text: str = Field(
+        ...,
+        max_length=5_000,
+        description="E-commerce review text to analyse.",
+    )
+
+    @field_validator("review_text")
+    @classmethod
+    def validate_review_text(cls, value: str) -> str:
+        cleaned_value = value.strip()
+
+        if len(cleaned_value) < 10:
+            raise ValueError(
+                "Review text must contain at least 10 characters."
+            )
+
+        return cleaned_value
+
+
+class PredictionResponse(BaseModel):
+    sentiment: str
+    decision_score: float
+    score_note: str
 
 
 @asynccontextmanager
@@ -53,3 +80,39 @@ def health_check():
         "model_loaded": True,
         "model_name": "Tuned Linear SVM",
     }
+
+
+@app.post("/predict", response_model=PredictionResponse)
+def predict_sentiment(
+    request: PredictionRequest,
+) -> PredictionResponse:
+    if model is None:
+        raise HTTPException(
+            status_code=503,
+            detail="The prediction model is unavailable.",
+        )
+
+    predicted_sentiment = str(
+        model.predict([request.review_text])[0]
+    )
+
+    decision_scores = model.decision_function(
+        [request.review_text]
+    )
+
+    classifier = model.named_steps["model"]
+    class_labels = list(classifier.classes_)
+    predicted_index = class_labels.index(
+        predicted_sentiment
+    )
+
+    return PredictionResponse(
+        sentiment=predicted_sentiment,
+        decision_score=float(
+            decision_scores[0][predicted_index]
+        ),
+        score_note=(
+            "This is a Linear SVM decision score, "
+            "not a probability."
+        ),
+    )
