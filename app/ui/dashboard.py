@@ -1,3 +1,8 @@
+from auth import (
+    render_user_sidebar,
+    require_demo_login,
+)
+
 import httpx
 import pandas as pd
 import streamlit as st
@@ -11,6 +16,11 @@ st.set_page_config(
     page_icon="🎮",
     layout="wide",
 )
+
+if not require_demo_login():
+    st.stop()
+
+render_user_sidebar()
 
 st.title("Video Game Review Sentiment Dashboard")
 
