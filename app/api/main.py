@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.metrics import FINAL_MODEL_METRICS
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MODEL_PATH = PROJECT_ROOT / "models" / (
@@ -80,6 +81,10 @@ def health_check():
         "model_loaded": True,
         "model_name": "Tuned Linear SVM",
     }
+
+@app.get("/metrics")
+def get_model_metrics():
+    return FINAL_MODEL_METRICS
 
 
 @app.post("/predict", response_model=PredictionResponse)
